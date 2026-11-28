@@ -576,7 +576,7 @@ GET /api/v1/server/{id}/service
 
 `GET /api/v1/database/usage` 返回的 `vacuum_recommended` 为 `true` 时，表示维护会跳过压缩，建议“重启面板时压缩”一次；该字段为 `false` 时不返回。
 
-`POST /api/v1/database/compact` 只压缩数据库，不删除任何记录。请求体为 `{"vacuum_mode": "online"}`（现场压缩，期间面板不响应）或 `{"vacuum_mode": "restart"}`（面板重启，并在开始服务前压缩，需要 `restart_available` 为 `true`）。压缩后数据库转为增量模式。返回的任务带有 `compact_only: true`，进度和结果通过 `GET /api/v1/database/usage` 的 `job` 查询。与清理、维护、恢复同一时间只能进行一项。权限同上，需要 `nezha:admin:*` 且调用用户是管理员。
+`POST /api/v1/database/compact` 只压缩数据库，不删除任何记录。`GET /api/v1/database/usage` 返回 `compact_available: true` 表示面板支持这个接口，较早的版本不返回该字段。请求体为 `{"vacuum_mode": "online"}`（现场压缩，期间面板不响应）或 `{"vacuum_mode": "restart"}`（面板重启，并在开始服务前压缩，需要 `restart_available` 为 `true`）。压缩后数据库转为增量模式。返回的任务带有 `compact_only: true`，进度和结果通过 `GET /api/v1/database/usage` 的 `job` 查询。与清理、维护、恢复同一时间只能进行一项。权限同上，需要 `nezha:admin:*` 且调用用户是管理员。
 
 直接写管理类自动化脚本前，建议先在测试环境验证，避免批量修改服务器、通知、任务或用户配置。
 
