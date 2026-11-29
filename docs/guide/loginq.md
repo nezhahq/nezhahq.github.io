@@ -16,10 +16,10 @@ outline: deep
 
 从 v2.6.0 起，Dashboard 在密码登录时会检查浏览器请求的 `Origin` 是否与 Dashboard 收到的 `Host` 一致（主机名和端口都要相同，不区分大小写），用于防御跨站请求伪造（CSRF）。如果反向代理、CDN 或隧道转发给 Dashboard 的 `Host` 与浏览器地址栏不一致，即使密码正确也无法登录：
 
-- 包含新提示的版本会显示：「登录被拒绝：请求的 Origin 与面板收到的 Host 不一致。如果使用了反向代理，请确认它原样转发了浏览器的 Host 请求头（包括端口）。」
-- 更早的 v2.6.0 及以上版本会显示「用户名或密码错误」，与真正输错密码时相同。
+- v2.8.3 及以上版本会显示：「登录被拒绝：请求的 Origin 与面板收到的 Host 不一致。如果使用了反向代理，请确认它原样转发了浏览器的 Host 请求头（包括端口）。」
+- v2.6.0 至 v2.8.2 会显示「用户名或密码错误」，与真正输错密码时相同。
 
-包含新提示的版本还会把省略的端口与对应协议的默认端口视为等价（`https` 为 `443`，`http` 为 `80`）：浏览器访问 `https://dashboard.example.com` 时，`Host` 为 `dashboard.example.com:443` 也能登录。更早的 v2.6.0 及以上版本要求两者完全一致。
+v2.8.3 及以上版本还会把省略的端口与对应协议的默认端口视为等价（`https` 为 `443`，`http` 为 `80`），登录和 WebSocket 连接都适用：浏览器访问 `https://dashboard.example.com` 时，`Host` 为 `dashboard.example.com:443` 也能正常使用。v2.6.0 至 v2.8.2 要求两者完全一致。
 
 常见原因：
 
@@ -27,7 +27,7 @@ outline: deep
 | --- | --- | --- |
 | `https://dashboard.example.com:8443` | `dashboard.example.com` | Nginx 使用了 `proxy_set_header Host $host;`，`$host` 不带端口 |
 | `https://dashboard.example.com` | `127.0.0.1:8008` | Nginx 没有设置 `Host`，或代理、CDN、隧道把 Host 改写成了源站地址 |
-| `https://dashboard.example.com` | `dashboard.example.com:443` | 代理在 Host 中加上了默认端口。包含新提示的版本视为一致，可以登录；更早的 v2.6.0 及以上版本会拒绝 |
+| `https://dashboard.example.com` | `dashboard.example.com:443` | 代理在 Host 中加上了默认端口。v2.8.3 及以上版本视为一致，可以登录；v2.6.0 至 v2.8.2 会拒绝 |
 
 这类失败不计入 Web 应用防火墙（WAF）的登录失败次数。但如果因此反复尝试其他密码，那些错误的密码会被计入，可能导致 IP 被封禁。
 

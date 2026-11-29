@@ -16,10 +16,10 @@ If the correct password is rejected after an upgrade, read the next section firs
 
 Since v2.6.0, Dashboard checks during password login that the browser's `Origin` header matches the `Host` header Dashboard receives (both the host name and the port, case-insensitive), to defend against cross-site request forgery (CSRF). If a reverse proxy, CDN, or tunnel forwards a `Host` that differs from the browser's address bar, login fails even with the correct password:
 
-- Versions with the dedicated message show: "Login was refused because the request Origin does not match the Host received by the dashboard. If you use a reverse proxy, make sure it forwards the original Host header, including the port."
-- Earlier v2.6.0+ versions show "Invalid Username Or Password", the same message as a real wrong password.
+- v2.8.3 and later show: "Login was refused because the request Origin does not match the Host received by the dashboard. If you use a reverse proxy, make sure it forwards the original Host header, including the port."
+- v2.6.0 to v2.8.2 show "Invalid Username Or Password", the same message as a real wrong password.
 
-Versions with the dedicated message also treat an omitted port as equal to the scheme's default port (`443` for `https`, `80` for `http`): when the browser visits `https://dashboard.example.com`, a `Host` of `dashboard.example.com:443` can still log in. Earlier v2.6.0+ versions require an exact match.
+v2.8.3 and later also treat an omitted port as equal to the scheme's default port (`443` for `https`, `80` for `http`), for both login and WebSocket connections: when the browser visits `https://dashboard.example.com`, a `Host` of `dashboard.example.com:443` still works. v2.6.0 to v2.8.2 require an exact match.
 
 Common causes:
 
@@ -27,7 +27,7 @@ Common causes:
 | --- | --- | --- |
 | `https://dashboard.example.com:8443` | `dashboard.example.com` | Nginx uses `proxy_set_header Host $host;`, and `$host` has no port |
 | `https://dashboard.example.com` | `127.0.0.1:8008` | Nginx does not set `Host`, or a proxy, CDN, or tunnel rewrites Host to the origin address |
-| `https://dashboard.example.com` | `dashboard.example.com:443` | The proxy adds the default port to Host. Versions with the dedicated message treat it as a match and allow login; earlier v2.6.0+ versions reject it |
+| `https://dashboard.example.com` | `dashboard.example.com:443` | The proxy adds the default port to Host. v2.8.3 and later treat it as a match and allow login; v2.6.0 to v2.8.2 reject it |
 
 These failures are not counted by the Web Application Firewall (WAF) as failed logins. However, if you then try other passwords, those wrong passwords are counted and may get your IP blocked.
 
