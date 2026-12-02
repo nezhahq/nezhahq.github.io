@@ -138,13 +138,13 @@ Agent 默认读取可执行文件旁的 `config.yml`，用 `-c` 指定其它路�
 
   - 类型：`bool`；默认：`false`。
 
-  - 当为 `true` 时使用 Gitee 仓库作为自动更新源，对中国大陆服务器更为友好。
+  - 已弃用：Gitee 镜像已下线。Agent v2.5.1 起该选项等同于 `use_atomgit_to_upgrade`，仍为 `true` 的旧配置会改从 AtomGit 更新，无需修改。
 
 - ##### **`use_atomgit_to_upgrade`**
 
   - 类型：`bool`；默认：`false`。
 
-  - 当为 `true` 时使用 AtomGit 仓库作为自动更新源。通常只需要在默认更新源访问不稳定时启用。
+  - 当为 `true` 时使用 AtomGit 仓库作为自动更新源，对中国大陆服务器更为友好。
 
 - ##### **`use_ipv6_country_code`**
 
@@ -223,7 +223,7 @@ Agent 默认读取可执行文件旁的 `config.yml`，用 `-c` 指定其它路�
 
 ## 更新源与应用边界
 
-两个镜像开关同时开启时优先 Gitee；都关闭时仍可能按国家信息选择镜像，否则使用 GitHub。远程配置的应答、约 10 秒延迟应用和落盘/重连是不同阶段，详见[配置加载](/configuration/environment.html)。`disable_command_execute` 不是仅禁用 shell 的开关；启用前要保留本机恢复入口。
+Agent v2.5.1 起只使用 AtomGit 镜像：开启任一镜像开关，或检测到服务器位于中国大陆时，从 AtomGit 更新，否则使用 GitHub。远程配置的应答、约 10 秒延迟应用和落盘/重连是不同阶段，详见[配置加载](/configuration/environment.html)。`disable_command_execute` 不是仅禁用 shell 的开关；启用前要保留本机恢复入口。
 
 ## 相关文档
 

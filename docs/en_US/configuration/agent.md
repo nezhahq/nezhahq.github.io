@@ -138,13 +138,13 @@ Agent defaults to `config.yml` beside its executable; `-c` selects another path.
 
   - Type: `bool`; default: `false`.
 
-  - When set to `true`, uses the Gitee repository as the automatic update source, better suited for servers in mainland China.
+  - Deprecated: the Gitee mirror is retired. Since Agent v2.5.1 this option is equivalent to `use_atomgit_to_upgrade`; existing configs that set it to `true` update from AtomGit without changes.
 
 - ##### **`use_atomgit_to_upgrade`**
 
   - Type: `bool`; default: `false`.
 
-  - When set to `true`, uses the AtomGit repository as the automatic update source. Usually only needed when the default update source is unstable.
+  - When set to `true`, uses the AtomGit repository as the automatic update source, better suited for servers in mainland China.
 
 - ##### **`use_ipv6_country_code`**
 
@@ -230,7 +230,7 @@ For multiple Agent service scenarios, you can specify the corresponding configur
 - `disable_command_execute` blocks commands, terminal/file operations, MCP file/command tools, and remote configuration read/apply. Recover locally.
 - `disable_force_update` blocks Dashboard-requested upgrades, not periodic checks. Set `disable_auto_update` too for fully manual maintenance.
 - `self_update_period: 0` chooses a random interval from 30 minutes up to, but not including, 90. Update enablement/interval and debug are startup-read settings: restart fully after changing them.
-- If both mirror flags are true, Gitee takes precedence over AtomGit. With neither forced, the updater may select a mirror based on detected country, otherwise GitHub.
+- Since Agent v2.5.1, AtomGit is the only mirror: the agent updates from AtomGit when either mirror flag is true or the server is detected in mainland China, otherwise from GitHub.
 
 ## Related documentation
 

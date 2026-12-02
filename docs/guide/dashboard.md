@@ -29,7 +29,7 @@ curl -L https://raw.githubusercontent.com/nezhahq/scripts/refs/heads/main/instal
 
 如果你的服务器位于中国大陆，可以使用镜像：
 ```bash
-curl -L https://gitee.com/naibahq/scripts/raw/main/install.sh -o nezha.sh && chmod +x nezha.sh && sudo CN=true ./nezha.sh
+curl -L https://api.atomgit.com/api/v5/repos/naiba/nezha-scripts/raw/install.sh -o nezha.sh && chmod +x nezha.sh && sudo CN=true ./nezha.sh
 ```
 
 以 Docker 安装为例，安装完成后按提示输入以下信息：
