@@ -31,3 +31,12 @@ body {
     flex-shrink: 0;
   }
 }
+
+/* AdSense keeps the reserved height of an ad unit it could not fill, which
+ * left a blank 280px gap above the article and 600px at the top of the aside.
+ * "unfill-optimized" shows AdSense's fallback links on English pages but stays
+ * blank on Chinese pages, so hide it there too. */
+ins.adsbygoogle[data-ad-status='unfilled'],
+html[lang='zh-CN'] ins.adsbygoogle[data-ad-status='unfill-optimized'] {
+  display: none !important;
+}
