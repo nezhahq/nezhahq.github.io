@@ -149,7 +149,7 @@ outline: deep
 
 ## 数据库
 
-此标签页显示 SQLite 数据库的占用，并可以手动清理较早的服务监控历史，以减小数据库和[备份](/guide/backup.html)的体积、缩短恢复耗时。仅管理员可见；相关接口只接受网页登录，不接受 [API Token](/guide/api.html#pat-禁用接口)。
+此标签页显示 SQLite 数据库的占用，并可以手动清理较早的服务监控历史，以减小数据库和[备份](/guide/backup.html)的体积、缩短恢复耗时。仅管理员可见；用 API Token 调用相关接口时，Token 需要 `nezha:admin:*` 或 `nezha:*`（见 [PAT 权限范围](/guide/api.html#pat-权限范围)）。
 
 未启用 TSDB 时，服务监控历史保存在 SQLite 的 `service_histories` 表中，不会自动清理，数据库会随运行时间持续变大。
 

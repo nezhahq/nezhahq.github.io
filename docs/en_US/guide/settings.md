@@ -149,7 +149,7 @@ When creating a token, select scopes, optional server ID whitelist, and expirati
 
 ## Database
 
-This tab shows how much space the SQLite database takes and lets you clean up old service monitoring history by hand, to reduce the database and [backup](/en_US/guide/backup.html) size and shorten restores. It is visible only to administrators, and its APIs accept only a web login, not an [API token](/en_US/guide/api.html#pat-forbidden-apis).
+This tab shows how much space the SQLite database takes and lets you clean up old service monitoring history by hand, to reduce the database and [backup](/en_US/guide/backup.html) size and shorten restores. It is visible only to administrators; an API token calling its APIs needs `nezha:admin:*` or `nezha:*` (see [PAT scopes](/en_US/guide/api.html#pat-scopes)).
 
 Without TSDB, service monitoring history is stored in the SQLite table `service_histories`. It is never cleaned up automatically, so the database keeps growing as the dashboard runs.
 
