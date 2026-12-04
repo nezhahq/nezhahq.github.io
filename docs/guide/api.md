@@ -154,6 +154,8 @@ PAT 使用 `nezha:{resource}:{verb}` 命名权限范围。JWT 登录请求不走
 - `POST /api/v1/api-tokens`
 - `DELETE /api/v1/api-tokens/{id}`
 
+备份（`/api/v1/backup` 及其下的接口、`POST /api/v1/batch-delete/backup`）和数据库维护（`GET /api/v1/database/usage`、`POST /api/v1/database/history-cleanup`）接口同样拒绝 PAT，即使 PAT 带有 `nezha:*` 或 `nezha:admin:*`，并且只允许管理员调用。
+
 ### 游客可访问接口
 
 部分只读接口支持游客访问，但会受到站点配置和服务器隐藏设置限制：
