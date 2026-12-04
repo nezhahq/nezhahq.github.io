@@ -167,7 +167,7 @@ After you choose a retention period, the page estimates the cleanup: the records
 ![Database tab after choosing a retention period](/images/database/1_en_US.png)
 
 ::: tip One-time change after upgrading
-The first start of a version with this feature drops a redundant single-column `created_at` index of `service_histories` (a composite index already covers that column). The freed space then shows as **Reclaimable by compaction now**; one compaction returns it to the disk.
+The first start of a version with this feature replaces the four-column composite index of `service_histories` with two indexes, `(service_id, created_at)` and `(server_id, created_at)`, which the service charts then use. The single-column `created_at` index stays for the time-range queries of the cleanup (and is built again if an earlier version dropped it). With a large table, the first start takes extra time to build the indexes. The new indexes reuse the space freed by the old one first; any space left over shows as **Reclaimable by compaction now**, and one compaction returns it to the disk.
 :::
 
 ### What Is Deleted
