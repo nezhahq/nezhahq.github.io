@@ -151,7 +151,7 @@ When creating a token, select scopes, optional server ID whitelist, and expirati
 
 This tab shows how much space the SQLite database takes and lets you clean up old service monitoring history by hand, to reduce the database and [backup](/en_US/guide/backup.html) size and shorten restores. It is visible only to administrators; an API token calling its APIs needs `nezha:admin:*` or `nezha:*` (see [PAT scopes](/en_US/guide/api.html#pat-scopes)).
 
-Without TSDB, service monitoring history is stored in the SQLite table `service_histories`. It is never cleaned up automatically, so the database keeps growing as the dashboard runs.
+Without TSDB, service monitoring history is stored in the SQLite table `service_histories`. By default it is not cleaned up automatically, so the database keeps growing as the dashboard runs. Clean it up here by hand, or turn on the [automatic cleanup](#automatic-cleanup).
 
 ### Usage and Estimate
 
@@ -186,13 +186,15 @@ Records are deleted in the background in small batches with pauses in between, s
 
 Deleting records alone does not shrink the database file: the space is returned to the disk only by a compaction (SQLite `VACUUM`). Choose how to compact:
 
-- **Compact now**: compact right after deleting. The whole database is locked while compacting; dashboard requests wait for it for up to about 5 seconds and then fail, so the dashboard may stall or ask you to sign in again, and some monitoring data reported by agents meanwhile is lost. Everything recovers when compaction ends.
+- **Compact now**: compact right after deleting. When the database is not in incremental mode yet, the whole database is locked while compacting; dashboard requests wait for it for up to about 5 seconds and then fail, so the dashboard may stall or ask you to sign in again, and some monitoring data reported by agents meanwhile is lost. Everything recovers when compaction ends. When the database is in incremental mode (see [Periodic Maintenance](#periodic-maintenance-and-the-compaction-recommendation)), compacting now returns the free space in place in small batches instead: the database is not locked and no extra temporary disk space is needed.
 - **Compact while restarting the dashboard**: after deleting, the dashboard restarts and compacts the database while starting, before it serves anything. It is unavailable meanwhile; signed-in sessions and agents are disconnected and reconnect automatically. This needs the dashboard to run under Docker or systemd with automatic restart (such as Docker's `restart: always` or systemd's `Restart=always`). The dashboard can only detect the environment, not the restart policy: without automatic restart it has to be started by hand after it exits. When no such environment is detected, this option is unavailable.
 - **Do not compact**: only delete the records; the file size does not change. The freed space is reused by new data, and choosing a compaction in the next cleanup returns it.
 
-The page estimates how long a compaction takes (from the data left after the cleanup, about 15 seconds per GiB) and recommends a mode: compact now when it is expected to take no more than 3 seconds, otherwise compact while restarting; when the dashboard cannot restart itself, compact now at a quiet time or do not compact. The recommended mode is selected by default.
+The page estimates how long a compaction takes (from the data left after the cleanup, about 15 seconds per GiB) and recommends a mode: compact now when it is expected to take no more than 3 seconds, otherwise compact while restarting; when the dashboard cannot restart itself, compact now at a quiet time or do not compact. When the database is in incremental mode, compacting now does not lock it and is always recommended. The recommended mode is selected by default.
 
-A compaction needs temporary disk space: SQLite first writes the compacted database to its temporary directory, then copies it back while keeping the overwritten content in a rollback journal next to the database. The page shows the space needed, about the current database size plus the size after compaction. The page checks ahead with the free disk space it shows: when it is less than the space needed (including a full disk), only deleting records is allowed; when the dashboard cannot read the free space and shows it as unknown, the page does not restrict the choice. The dashboard checks again when the cleanup runs: when the space is short, it skips the compaction and says so in the result; when the free space cannot be determined, this check is not made.
+A full compaction needs temporary disk space: SQLite first writes the compacted database to its temporary directory, then copies it back while keeping the overwritten content in a rollback journal next to the database. It needs about the current database size plus the size after compaction, and the page shows that amount. Compacting while restarting is always a full compaction and needs this space even in incremental mode; compacting now in incremental mode does not.
+
+The space is checked twice. The page checks ahead with the free disk space it shows: when it is less than the space needed, the page disables the modes that need this space and shows the space needed and the space free; when the free space is shown as unknown (which includes a full disk with 0 free), the page does not restrict the choice. The dashboard checks again when the cleanup runs, and a full disk counts as short: with compaction while restarting, it checks the space before deleting anything and refuses the cleanup when it is short, so nothing is deleted and the dashboard does not restart; if the space turns out short only when a full compaction now runs, it skips the compaction and says so in the result. When the free space cannot be determined, the dashboard does not check it.
 
 If a compaction while restarting fails, or the dashboard stops during it, the dashboard still starts normally, does not try that compaction again, and shows the reason in the result. The deleted records are not affected.
 
@@ -217,6 +219,22 @@ After a successful compaction the database is in incremental mode and the notice
 Earlier versions compacted the whole database at every weekly maintenance and every `POST /api/v1/maintenance`. On a large database the admin panel stalled or asked to sign in again meanwhile, and agent reports were lost. The maintenance now works as described above: a large database is no longer compacted by it until it is in incremental mode.
 :::
 
+### Automatic Cleanup
+
+Besides cleaning up by hand, you can let the dashboard clean up once a day, deleting history older than the days kept. This is **off by default**: upgrading from an older version deletes no history by itself; history is deleted only after an administrator turns it on.
+
+In the **Automatic cleanup** card of this tab, turn on **Clean up automatically every day**, enter how many days to keep in **Keep history for** (7–3650 days, 30 by default), then click **Save**. Turning it on or changing the days asks for confirmation; turning it off saves right away. The setting is stored as [`service_history_retention_days`](/en_US/configuration/dashboard.html#service-history-retention-days) in the configuration file; you can also edit the file and restart the dashboard.
+
+- **When it runs**: by default once a day at 03:00 (in the dashboard's time zone); the environment variable [`NZ_SERVICE_HISTORY_CLEANUP_CRON`](/en_US/configuration/dashboard.html#service-history-retention-days) can change the time. A saved setting is in effect at once, but nothing is deleted right away: deletion starts at the next scheduled run.
+- **What is deleted**: the same as a manual cleanup (see [What Is Deleted](#what-is-deleted)): per-server service history older than the retention, 15-minute summaries older than the retention (kept for at least 30 days), and all history of deleted services.
+- **Effect on charts**: at least 7 days are kept, so the automatic cleanup never deletes per-server history of existing services from the last 7 days. Data already missing from the 7-day charts (for example on a new installation, after downtime, or after a manual cleanup with a shorter retention) is not filled in. With less than 30 days kept, the 30-day charts show at most the days kept; the summaries behind the 30-day status bar are always kept for at least 30 days and are not affected.
+- **How it runs**: like a manual cleanup, records are deleted in the background in small batches, and agent reports and page requests carry on meanwhile. While it runs, this tab shows **Automatic cleanup running** with the records deleted so far, and the manual cleanup is unavailable until it ends; then the result is shown.
+- **No compaction**: the automatic cleanup only deletes records. The freed space stays in the database file for new data to reuse, so the file does not shrink; when new data outgrows the freed space, the database still grows. To shrink the file, let the [periodic maintenance](#periodic-maintenance-and-the-compaction-recommendation) return the space gradually in incremental mode, or [compact](#compaction-vacuum) once by hand. With a lot of old history, run a manual cleanup with compaction first, then turn on the automatic cleanup.
+- **Turning it off or changing it**: turning it off or changing the days while it runs stops it after the current batch; the new number of days applies from the next scheduled run.
+- **One operation at a time**: when a manual cleanup, compaction, periodic maintenance or restore is running at a scheduled run, that run of the automatic cleanup is skipped until the next scheduled run.
+
+Rolling back to an older version without this feature ignores the setting, and nothing is cleaned up automatically. With [TSDB](/en_US/guide/q15.html) enabled, the automatic cleanup does not apply: the card is unavailable and the dashboard does not run it (see [With TSDB Enabled](#with-tsdb-enabled)).
+
 ### Back Up First
 
 Deleted history cannot be recovered. If you may need it later, take a backup in the **Backup** tab first (the confirmation dialog links there as **Go to backups**). A cleanup asks for confirmation twice: first for the retention period, the estimate and the compaction mode, then for the deletion itself.
@@ -225,13 +243,13 @@ Deleted history cannot be recovered. If you may need it later, take a backup in 
 
 ![Second confirmation](/images/database/3_en_US.png)
 
-Only one database cleanup, compaction, restore or scheduled maintenance (the database maintenance the dashboard runs every Sunday at 4:00, and the maintenance started from the settings) runs at a time: starting another meanwhile is refused with "another database cleanup or maintenance is in progress", and a scheduled maintenance that would overlap is skipped that time and logged.
+Only one database cleanup (including the automatic cleanup), compaction, restore or scheduled maintenance (the database maintenance the dashboard runs every Sunday at 4:00, and the maintenance started from the settings) runs at a time: starting another meanwhile is refused with "another database cleanup or maintenance is in progress", and a scheduled maintenance or automatic cleanup that would overlap is skipped that time and logged.
 
 Both the scheduled and the manual maintenance compact the database online: like the online compaction above, this locks the database and needs the same temporary disk space, and it is skipped and logged when the free space is short. The Sunday 4:00 maintenance runs unattended, so it also skips a compaction expected to take more than 3 seconds (a database larger than about 200 MiB) and logs why; for such a database, choose compacting while restarting when cleaning up on this page, or start the maintenance by hand at a quiet time.
 
 ### With TSDB Enabled
 
-With [TSDB](/en_US/guide/q15.html) enabled, service monitoring history is stored in TSDB and the `service_histories` table is no longer used. The Database tab then only shows the usage, without the cleanup, and the history's retention is set by [`tsdb.retention_days`](/en_US/configuration/dashboard.html#tsdb).
+With [TSDB](/en_US/guide/q15.html) enabled, service monitoring history is stored in TSDB and the `service_histories` table is no longer used. The Database tab then only shows the usage, without the cleanup, the automatic cleanup does not run, and the history's retention is set by [`tsdb.retention_days`](/en_US/configuration/dashboard.html#tsdb).
 
 ---
 

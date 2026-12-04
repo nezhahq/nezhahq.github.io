@@ -231,7 +231,7 @@ Common REST route scope mapping:
 | `GET /api/v1/transfer`, `GET /api/v1/ws/transfer` | `nezha:transfer:read` |
 | `POST /api/v1/transfer/{id}/cancel`, `POST /api/v1/transfer/{id}/retry` | `nezha:transfer:write` |
 | `GET/POST/PATCH/DELETE` resource management APIs | The matching resource `read`, `write`, or `delete` scope |
-| `/api/v1/user`, `/api/v1/waf`, `/api/v1/online-user`, `PATCH /api/v1/setting`, `POST /api/v1/maintenance`, `GET /api/v1/database/usage`, `POST /api/v1/database/history-cleanup`, `POST /api/v1/database/compact` | `nezha:admin:*` or `nezha:*`, and the calling user must be an administrator |
+| `/api/v1/user`, `/api/v1/waf`, `/api/v1/online-user`, `PATCH /api/v1/setting`, `POST /api/v1/maintenance`, `GET /api/v1/database/usage`, `POST /api/v1/database/history-cleanup`, `POST /api/v1/database/compact`, `PUT /api/v1/database/history-retention` | `nezha:admin:*` or `nezha:*`, and the calling user must be an administrator |
 
 Common scope sets:
 
@@ -568,7 +568,7 @@ Management APIs require login. JWT requests are authorized by user role and reso
 | File management | `/api/v1/file`, `/api/v1/ws/file/{id}` | Requires all of `nezha:server:read`, `nezha:server:write`, and `nezha:server:delete` |
 | WAF and online users | `/api/v1/waf`, `/api/v1/batch-delete/waf`, `/api/v1/online-user`, `/api/v1/online-user/batch-block` | `nezha:admin:*` |
 | System settings and maintenance | `PATCH /api/v1/setting`, `POST /api/v1/maintenance` | `nezha:admin:*` |
-| Database maintenance | `GET /api/v1/database/usage`, `POST /api/v1/database/history-cleanup`, `POST /api/v1/database/compact` | `nezha:admin:*` |
+| Database maintenance | `GET /api/v1/database/usage`, `POST /api/v1/database/history-cleanup`, `POST /api/v1/database/compact`, `PUT /api/v1/database/history-retention` | `nezha:admin:*` |
 
 ### Database Maintenance API
 
@@ -576,14 +576,23 @@ Management APIs require login. JWT requests are authorized by user role and reso
 
 When `vacuum_recommended` in the response of `GET /api/v1/database/usage` is `true`, the maintenance skips the compaction and one compaction while restarting the dashboard is recommended. The field is omitted when it is `false`.
 
-`POST /api/v1/database/compact` compacts the database and deletes no records. `GET /api/v1/database/usage` returns `compact_available: true` when the dashboard has this API; earlier versions omit the field. Send `{"vacuum_mode": "online"}` (compact now; the dashboard does not answer meanwhile) or `{"vacuum_mode": "restart"}` (the dashboard restarts and compacts before it serves; needs `restart_available` to be `true`). The returned job has `compact_only: true`; follow its progress and result in the `job` of `GET /api/v1/database/usage`:
+`POST /api/v1/database/compact` compacts the database and deletes no records. `GET /api/v1/database/usage` returns `compact_available: true` when the dashboard has this API; earlier versions omit the field. Send `{"vacuum_mode": "online"}` (compact now; the dashboard does not answer meanwhile unless the database is in incremental mode) or `{"vacuum_mode": "restart"}` (the dashboard restarts and compacts before it serves; needs `restart_available` to be `true`). The returned job has `compact_only: true`; follow its progress and result in the `job` of `GET /api/v1/database/usage`:
 
 - Compacted: `state` is `"succeeded"`, `vacuum_skipped` is empty and `freed_size` is the bytes freed. Only then is the database turned to incremental mode.
 - Not enough free disk space: nothing is compacted and the database is unchanged. The job also ends with `state: "succeeded"`, but `vacuum_skipped` is `"insufficient_disk"`. Check `vacuum_skipped` before treating the job as a compaction; `state` alone does not tell.
 - Failed: `state` is `"failed"`, with the reason in `error`.
 - With `restart`, the job is `"restarting"` first; after the restart, `job` holds one of the results above.
 
-Only one cleanup, compaction, maintenance or restore runs at a time. Permissions: the calling user must be an administrator; when called with an API Token, the token also needs the `nezha:admin:*` (or `nezha:*`) scope.
+`GET /api/v1/database/usage` also returns the fields below. Clients should branch on them, not on messages:
+
+- `incremental_vacuum`: `true` when the database is in incremental mode, omitted otherwise. Then `"online"` in `POST /api/v1/database/history-cleanup` and `POST /api/v1/database/compact` returns the free space in place in small batches without locking the database. With `retention_days` in the query, `vacuum_required_size` and `online_vacuum_seconds` in `estimate` are `0`, `recommended_vacuum_mode` is `"online"` and `recommendation_reason` is `"incremental"`.
+- `vacuum_required_size` is the space needed by compacting now only. `"restart"` is always a full compaction and needs about `db_size + estimate.size_after` of free space; when the space is known to be short, `POST /api/v1/database/history-cleanup` with `"restart"` returns an error before deleting anything, and the dashboard does not restart.
+- `auto_retention_days`: the days kept by the automatic cleanup, `0` when it is off. Dashboards with the automatic cleanup always return it; earlier versions omit it.
+- `job.trigger`: `"manual"` (a manual cleanup or compaction) or `"auto"` (the daily automatic cleanup); omitted when idle and by earlier versions, which means `"manual"`.
+
+`PUT /api/v1/database/history-retention` sets the days kept by the [automatic cleanup](/en_US/guide/settings.html#automatic-cleanup), the [`service_history_retention_days`](/en_US/configuration/dashboard.html#service-history-retention-days) setting. Send `{"retention_days": N}`; `retention_days` is required: `0` turns it off, `7`–`3650` turns it on. An out-of-range value, a missing field, or service history not stored in SQLite (such as with TSDB enabled) returns an error. On success it returns the saved `{"retention_days": N}`. The saved setting is in effect at once, but nothing is deleted right away: deletion starts at the next scheduled run (by default every day at 03:00), and a running automatic cleanup stops after the current batch when it is turned off or the days change.
+
+Only one cleanup (including the automatic cleanup), compaction, maintenance or restore runs at a time. Permissions for all of the APIs above: the calling user must be an administrator; when called with an API Token, the token also needs the `nezha:admin:*` (or `nezha:*`) scope.
 
 Before writing management automation scripts, test them in a staging environment to avoid bulk changes to servers, notifications, tasks, or user configuration.
 

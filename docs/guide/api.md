@@ -231,7 +231,7 @@ REST 路由常见 scope 对照：
 | `GET /api/v1/transfer`、`GET /api/v1/ws/transfer` | `nezha:transfer:read` |
 | `POST /api/v1/transfer/{id}/cancel`、`POST /api/v1/transfer/{id}/retry` | `nezha:transfer:write` |
 | `GET/POST/PATCH/DELETE` 各资源管理接口 | 对应资源的 `read`、`write`、`delete` scope |
-| `/api/v1/user`、`/api/v1/waf`、`/api/v1/online-user`、`PATCH /api/v1/setting`、`POST /api/v1/maintenance`、`GET /api/v1/database/usage`、`POST /api/v1/database/history-cleanup`、`POST /api/v1/database/compact` | `nezha:admin:*` 或 `nezha:*`，且调用用户必须是管理员 |
+| `/api/v1/user`、`/api/v1/waf`、`/api/v1/online-user`、`PATCH /api/v1/setting`、`POST /api/v1/maintenance`、`GET /api/v1/database/usage`、`POST /api/v1/database/history-cleanup`、`POST /api/v1/database/compact`、`PUT /api/v1/database/history-retention` | `nezha:admin:*` 或 `nezha:*`，且调用用户必须是管理员 |
 
 常见授权组合：
 
@@ -568,7 +568,7 @@ GET /api/v1/server/{id}/service
 | 文件管理 | `/api/v1/file`、`/api/v1/ws/file/{id}` | 同时需要 `nezha:server:read`、`nezha:server:write`、`nezha:server:delete` |
 | WAF 和在线用户 | `/api/v1/waf`、`/api/v1/batch-delete/waf`、`/api/v1/online-user`、`/api/v1/online-user/batch-block` | `nezha:admin:*` |
 | 系统设置和维护 | `PATCH /api/v1/setting`、`POST /api/v1/maintenance` | `nezha:admin:*` |
-| 数据库维护 | `GET /api/v1/database/usage`、`POST /api/v1/database/history-cleanup`、`POST /api/v1/database/compact` | `nezha:admin:*` |
+| 数据库维护 | `GET /api/v1/database/usage`、`POST /api/v1/database/history-cleanup`、`POST /api/v1/database/compact`、`PUT /api/v1/database/history-retention` | `nezha:admin:*` |
 
 ### 数据库维护接口
 
@@ -576,14 +576,23 @@ GET /api/v1/server/{id}/service
 
 `GET /api/v1/database/usage` 返回的 `vacuum_recommended` 为 `true` 时，表示维护会跳过压缩，建议“重启面板时压缩”一次；该字段为 `false` 时不返回。
 
-`POST /api/v1/database/compact` 只压缩数据库，不删除任何记录。`GET /api/v1/database/usage` 返回 `compact_available: true` 表示面板支持这个接口，较早的版本不返回该字段。请求体为 `{"vacuum_mode": "online"}`（现场压缩，期间面板不响应）或 `{"vacuum_mode": "restart"}`（面板重启，并在开始服务前压缩，需要 `restart_available` 为 `true`）。返回的任务带有 `compact_only: true`，进度和结果通过 `GET /api/v1/database/usage` 的 `job` 查询：
+`POST /api/v1/database/compact` 只压缩数据库，不删除任何记录。`GET /api/v1/database/usage` 返回 `compact_available: true` 表示面板支持这个接口，较早的版本不返回该字段。请求体为 `{"vacuum_mode": "online"}`（现场压缩；数据库还不是增量模式时期间面板不响应）或 `{"vacuum_mode": "restart"}`（面板重启，并在开始服务前压缩，需要 `restart_available` 为 `true`）。返回的任务带有 `compact_only: true`，进度和结果通过 `GET /api/v1/database/usage` 的 `job` 查询：
 
 - 压缩成功：`state` 为 `"succeeded"`，`vacuum_skipped` 为空，`freed_size` 为释放的字节数。只有这时数据库才会转为增量模式。
 - 磁盘剩余空间不足：不执行压缩，数据库不变。任务同样以 `state: "succeeded"` 结束，但 `vacuum_skipped` 为 `"insufficient_disk"`。客户端要先检查 `vacuum_skipped`，不能只看 `state` 就当作已压缩。
 - 压缩失败：`state` 为 `"failed"`，原因在 `error` 中。
 - 选择 `restart` 时，任务先进入 `"restarting"`，面板重启后 `job` 为上面三种结果之一。
 
-与清理、维护、恢复同一时间只能进行一项。权限：调用用户必须是管理员；使用 API Token 调用时，Token 还需要 `nezha:admin:*`（或 `nezha:*`）作用域。
+`GET /api/v1/database/usage` 还返回以下字段，客户端按字段判断，不要按文案：
+
+- `incremental_vacuum`：数据库已是增量模式时为 `true`，否则不返回。此时 `POST /api/v1/database/history-cleanup` 和 `POST /api/v1/database/compact` 的 `"online"` 改为分小批次原地回收，不锁库；带 `retention_days` 查询时，估算 `estimate` 中的 `vacuum_required_size` 和 `online_vacuum_seconds` 为 `0`，`recommended_vacuum_mode` 为 `"online"`，`recommendation_reason` 为 `"incremental"`。
+- `vacuum_required_size` 只表示现场压缩所需的空间。`"restart"` 总是整库压缩，需要约 `db_size + estimate.size_after` 的剩余空间；`POST /api/v1/database/history-cleanup` 选择 `"restart"` 时，已知空间不足会在删除任何记录前返回错误，不删除记录也不重启。
+- `auto_retention_days`：自动清理的保留天数，`0` 表示关闭。支持自动清理的面板总会返回该字段，较早的版本不返回。
+- `job.trigger`：`"manual"`（手动清理或压缩）或 `"auto"`（每日自动清理）；空闲时或较早的版本不返回，按 `"manual"` 处理。
+
+`PUT /api/v1/database/history-retention` 修改[自动清理](/guide/settings.html#自动清理)的保留天数，即配置项 [`service_history_retention_days`](/configuration/dashboard.html#service-history-retention-days)。请求体为 `{"retention_days": N}`，`retention_days` 必填：`0` 关闭，`7`–`3650` 开启；超出范围、缺少字段或服务监控历史不在 SQLite 中（如已启用 TSDB）时返回错误。成功时返回保存后的 `{"retention_days": N}`。保存成功后新设置立即生效，但不会立即删除，删除从下一次计划执行（默认每天 03:00）开始；自动清理正在运行时，关闭或修改天数会使它在当前这一批删除完成后停止。
+
+与清理（含自动清理）、维护、恢复同一时间只能进行一项。以上接口的权限：调用用户必须是管理员；使用 API Token 调用时，Token 还需要 `nezha:admin:*`（或 `nezha:*`）作用域。
 
 直接写管理类自动化脚本前，建议先在测试环境验证，避免批量修改服务器、通知、任务或用户配置。
 
