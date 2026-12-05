@@ -30,6 +30,8 @@ Dashboard reads variables prefixed with `NZ_`, removes the prefix, and lowercase
 | `tsdb.data_path` | `NZ_TSDB_DATAPATH` |
 | `tsdb.retention_days` | `NZ_TSDB_RETENTIONDAYS` |
 | `memory.go_mem_limit_mb` | `NZ_MEMORY_GOMEMLIMITMB` |
+| `agent_task_queue.probe_capacity` | `NZ_AGENTTASKQUEUE_PROBECAPACITY` |
+| `agent_task_queue.command_capacity` | `NZ_AGENTTASKQUEUE_COMMANDCAPACITY` |
 
 For example, `NZ_LISTEN_PORT` becomes `listen.port`, not `listen_port`. Similarly, `NZ_TSDB_DATA_PATH` is not the correct name for `tsdb.data_path`. Prefer YAML for complex lists and OAuth2 maps rather than guessing environment syntax.
 

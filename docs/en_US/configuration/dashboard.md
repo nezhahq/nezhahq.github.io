@@ -301,6 +301,23 @@ File-only settings require restart. Admin-supported settings can be saved throug
   - Memory configuration.
   - The following fields need to be filled in:
     - `go_mem_limit_mb`: Go runtime soft memory limit (MB); `0` sets no additional limit, not an RSS/container hard cap
+
+- ##### **`agent_task_queue`** \*
+
+  - Type: `object`; default: `{}`.
+  - For every connected Agent the Dashboard keeps bounded queues of tasks waiting to be sent: one for service monitor probes, one for scheduled task commands and one for keepalives. Service monitors that are due at the same moment are queued at once for every Agent they cover; a task that finds its queue full is dropped and not retried (that probe produces no data point). Keepalives and scheduled commands are sent before probes, so a probe burst never pushes them out.
+  - Optional fields:
+    - `probe_capacity`: service monitor probe queue capacity per Agent connection, default `256`, allowed `16` to `4096`
+    - `command_capacity`: scheduled command queue capacity per Agent connection, default `32`, allowed `4` to `1024`
+  - Leaving a field out or setting it to `0` uses the default. Any other value outside the allowed range (including negative values) makes the Dashboard **refuse to start**; the error names the setting, its environment variable and the allowed range. Restart the Dashboard after changing them.
+  - Environment variables: `NZ_AGENTTASKQUEUE_PROBECAPACITY`, `NZ_AGENTTASKQUEUE_COMMANDCAPACITY`.
+  - Usually no change is needed. Raise them only when the log keeps showing `agent task queue full`; size `probe_capacity` to the number of service monitors that are due at the same moment and cover the same server. See the [FAQ](/en_US/guide/dashboardq.html#agent-task-queue-full).
+  - Memory: the capacity is a limit and is not preallocated. A task is no longer referenced by the queue once it is dequeued, the queue drops its backing array once it is empty, and the Go garbage collector reclaims the memory. In a test scenario a full probe queue (`256` tasks) adds about 32 KiB of heap per Agent connection regardless of target length, growing linearly with the number of connected Agents; extrapolating linearly, a full queue with `probe_capacity: 4096` would take about 520 KiB (an estimate, not measured).
+  - Example:
+    ```yaml
+    agent_task_queue:
+      probe_capacity: 512
+    ```
 ---
 
 ## Apply Config
