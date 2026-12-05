@@ -309,7 +309,7 @@ Dashboard 默认读取工作目录下的 `data/config.yaml`，用 `-c` 指定其
   - 可填写以下字段：
     - `probe_capacity`：每个 Agent 连接的服务监控探测队列容量，默认 `256`，允许 `16` 到 `4096`
     - `command_capacity`：每个 Agent 连接的计划任务命令队列容量，默认 `32`，允许 `4` 到 `1024`
-  - 不填或填 `0` 使用默认值；其它超出允许范围的值（含负数）会让 Dashboard **拒绝启动**，错误信息会写明配置项、对应环境变量和允许范围。修改后重启 Dashboard 生效。
+  - 不填或填 `0` 使用默认值；其它超出允许范围的值（含负数）和非整数（如 `4096.5`）会让 Dashboard **拒绝启动**，错误信息会写明配置项、对应环境变量和允许范围。修改后重启 Dashboard 生效。
   - 环境变量：`NZ_AGENTTASKQUEUE_PROBECAPACITY`、`NZ_AGENTTASKQUEUE_COMMANDCAPACITY`。
   - 一般不需要修改。只有日志反复出现 `agent task queue full` 时才需要调大，参考值是“同一时刻到期、覆盖同一台服务器的服务监控数量”，见[常见问题](/guide/dashboardq.html#agent-task-queue-full)。
   - 内存：容量是上限，不会预先分配。任务出队时队列即不再引用它，队列清空时才丢弃底层数组，实际回收由 Go 垃圾回收完成。在测试场景下，每个排满的探测队列（`256` 项）每个 Agent 连接约增加 32 KiB 堆内存，与监控目标长短无关，按在线 Agent 数线性增加；按此线性外推，`probe_capacity` 为 `4096` 时排满约 520 KiB（估算值，未实测）。
