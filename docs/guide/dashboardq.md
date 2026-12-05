@@ -67,15 +67,19 @@ curl ip-api.com
 
 ---
 
-## 面板无法启动：`panic：无法找到配置的 DDNS 提供者...`
+## DDNS 没有更新，日志显示：`cannot find DDNS provider ...`
 
-DDNS 提供者配置错误。支持的值包括：`webhook`、`cloudflare`、`tencentcloud` 和 `dummy`。请确认配置正确。
+DDNS 配置中的供应商不是 Dashboard 支持的值。支持的值为 `dummy`、`webhook`、`cloudflare`、`tencentcloud` 和 `he`（即管理页面“DDNS 供应商”下拉框中的选项）。在管理页面中选择时不会出现此问题；Dashboard 在创建或保存 DDNS 配置时也会拒绝不支持的供应商（提示“不支持的 DDNS 供应商”）。出现此错误通常是早期版本通过 API 写入，或直接修改数据库写入了其他值。
+
+出现此错误时，Dashboard 仍会正常运行，但这台服务器关联的所有 DDNS 配置本次都不会更新，日志中显示 `NEZHA>> Failed to update DDNS for server ...: cannot find DDNS provider ...`。请在管理页面中编辑该 DDNS 配置，重新选择供应商后保存。
 
 ---
 
-## 面板更新 DDNS 崩溃：`panic：interface conversion: interface {} is nil, not []interface {}`
+## DDNS 更新失败：`Failed to update IPv4 record of domain ...`
 
-DDNS `AccessID` 或 `AccessSecret` 填写有误，请检查并更正。
+日志中的 `Failed to update IPv4 record of domain ...` 或 `Failed to update IPv6 record of domain ...` 后面会附带失败原因。常见原因是凭据填写有误，请对照 [DDNS 供应商列表](/guide/ddns.html#供应商列表) 检查：`cloudflare` 的 Token 和 `he` 的 DDNS 密钥填在 **DDNS 凭据 2**；`tencentcloud` 的 SecretId 填在 **DDNS 凭据 1**，SecretKey 填在 **DDNS 凭据 2**。另外请确认域名所在的区域（Zone）已经在该供应商账号下。使用 `webhook` 时，原因为 `unexpected HTTP status code ...` 表示服务商返回了非 2xx 状态码，请对照服务商文档检查 Webhook URL、请求方式、请求头、请求体和凭据。
+
+如果日志显示 `Failed to split domain SOA for ...`，说明 Dashboard 无法通过 DNS 查询确定域名所在的区域，请检查域名是否填写正确，以及 Dashboard 能否访问配置的 DNS 服务器（见配置项 `dns_servers`）。
 
 ---
 

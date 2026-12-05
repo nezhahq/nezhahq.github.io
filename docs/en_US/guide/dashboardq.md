@@ -68,15 +68,19 @@ This is typically caused by missing or inaccessible CSS files. Solutions:
 
 ---
 
-## Dashboard Fails to Start: `panic: unable to find configured DDNS provider...`
+## DDNS Is Not Updated and the Log Shows `cannot find DDNS provider ...`
 
-The DDNS provider is misconfigured. Supported values include: `webhook`, `cloudflare`, `tencentcloud`, and `dummy`. Verify and correct the configuration.
+The provider in the DDNS configuration is not a value Dashboard supports. Supported values are `dummy`, `webhook`, `cloudflare`, `tencentcloud`, and `he` (the options in the **DDNS Provider** drop-down in the admin panel). Choosing a provider in the admin panel cannot cause this, and Dashboard also rejects unsupported providers when a DDNS configuration is created or saved ("unsupported DDNS provider"). It usually means another value was written through the API by an earlier version, or directly into the database.
+
+When this happens, Dashboard keeps running, but none of the DDNS configurations linked to that server are updated this time, and the log shows `NEZHA>> Failed to update DDNS for server ...: cannot find DDNS provider ...`. Edit the DDNS configuration in the admin panel, select the provider again, and save it.
 
 ---
 
-## Dashboard DDNS Update Crash: `panic: interface conversion: interface {} is nil, not []interface {}`
+## DDNS Update Fails: `Failed to update IPv4 record of domain ...`
 
-The DDNS `AccessID` or `AccessSecret` is incorrect. Double-check and correct the values.
+`Failed to update IPv4 record of domain ...` or `Failed to update IPv6 record of domain ...` in the log is followed by the cause. A common cause is incorrect credentials; check them against the [DDNS provider list](/en_US/guide/ddns.html#provider-list): the `cloudflare` token and the `he` DDNS key go in **DDNS Credential 2**; for `tencentcloud`, the SecretId goes in **DDNS Credential 1** and the SecretKey in **DDNS Credential 2**. Also make sure the domain's zone belongs to that provider account. For `webhook`, a cause of `unexpected HTTP status code ...` means the provider returned a non-2xx status code; check the webhook URL, request method, headers, body and credentials against the provider's documentation.
+
+If the log shows `Failed to split domain SOA for ...`, Dashboard could not determine the domain's zone through DNS queries. Check that the domain is spelled correctly and that Dashboard can reach the configured DNS servers (see the `dns_servers` setting).
 
 ---
 
