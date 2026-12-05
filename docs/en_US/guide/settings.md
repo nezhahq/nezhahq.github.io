@@ -228,12 +228,12 @@ In the **Automatic cleanup** card of this tab, turn on **Clean up automatically 
 - **When it runs**: by default once a day at 03:00 (in the dashboard's time zone); the environment variable [`NZ_SERVICE_HISTORY_CLEANUP_CRON`](/en_US/configuration/dashboard.html#service-history-retention-days) can change the time. A saved setting is in effect at once, but nothing is deleted right away: deletion starts at the next scheduled run.
 - **What is deleted**: the same as a manual cleanup (see [What Is Deleted](#what-is-deleted)): per-server service history older than the retention, 15-minute summaries older than the retention (kept for at least 30 days), and all history of deleted services.
 - **Effect on charts**: at least 7 days are kept, so the automatic cleanup never deletes per-server history of existing services from the last 7 days. Data already missing from the 7-day charts (for example on a new installation, after downtime, or after a manual cleanup with a shorter retention) is not filled in. With less than 30 days kept, the 30-day charts show at most the days kept; the summaries behind the 30-day status bar are always kept for at least 30 days and are not affected.
-- **How it runs**: like a manual cleanup, records are deleted in the background in small batches, and agent reports and page requests carry on meanwhile. While it runs, this tab shows **Automatic cleanup running** with the records deleted so far, and the manual cleanup is unavailable until it ends; then the result is shown.
+- **How it runs**: like a manual cleanup, records are deleted in the background in small batches, and agent reports and page requests carry on meanwhile. While it runs, this tab shows **Automatic cleanup running** with the records deleted so far, and the manual cleanup is unavailable until it ends; then the result is shown in the automatic cleanup card. The results of the automatic cleanup and of a manual cleanup or compaction are shown apart and never replace each other.
 - **No compaction**: the automatic cleanup only deletes records. The freed space stays in the database file for new data to reuse, so the file does not shrink; when new data outgrows the freed space, the database still grows. To shrink the file, let the [periodic maintenance](#periodic-maintenance-and-the-compaction-recommendation) return the space gradually in incremental mode, or [compact](#compaction-vacuum) once by hand. With a lot of old history, run a manual cleanup with compaction first, then turn on the automatic cleanup.
 - **Turning it off or changing it**: turning it off or changing the days while it runs stops it after the current batch; the new number of days applies from the next scheduled run.
 - **One operation at a time**: when a manual cleanup, compaction, periodic maintenance or restore is running at a scheduled run, that run of the automatic cleanup is skipped until the next scheduled run.
 
-Rolling back to an older version without this feature ignores the setting, and nothing is cleaned up automatically. With [TSDB](/en_US/guide/q15.html) enabled, the automatic cleanup does not apply: the card is unavailable and the dashboard does not run it (see [With TSDB Enabled](#with-tsdb-enabled)).
+Rolling back to an older version without this feature ignores the setting, and nothing is cleaned up automatically. With [TSDB](/en_US/guide/q15.html) enabled, the automatic cleanup does not apply and the dashboard does not run it (see [With TSDB Enabled](#with-tsdb-enabled)); when it was turned on before, the card shows it as saved but not running and only lets you turn it off. If you keep the setting, the automatic cleanup resumes with the same days once service history is stored in SQLite again (such as after turning TSDB off).
 
 ### Back Up First
 
@@ -247,7 +247,11 @@ Only one database cleanup (including the automatic cleanup), compaction, restore
 
 ### With TSDB Enabled
 
-With [TSDB](/en_US/guide/q15.html) enabled, service monitoring history is stored in TSDB and the `service_histories` table is no longer used. The Database tab then only shows the usage, without the cleanup, the automatic cleanup does not run, and the history's retention is set by [`tsdb.retention_days`](/en_US/configuration/dashboard.html#tsdb).
+With [TSDB](/en_US/guide/q15.html) enabled, service monitoring history is stored in TSDB and the `service_histories` table is no longer used; the history's retention is set by [`tsdb.retention_days`](/en_US/configuration/dashboard.html#tsdb). The Database tab changes as follows:
+
+- **No manual cleanup**: the cleanup of service monitoring history is not shown, as SQLite no longer holds that history.
+- **Usage and compaction still available**: the dashboard's other data is still stored in SQLite, so the usage is shown and the [periodic maintenance](#periodic-maintenance-and-the-compaction-recommendation) runs as before; when the notice recommends a compaction, you can still compact the database without deleting any records.
+- **No automatic cleanup**: if it was turned on before, the automatic cleanup card shows it as saved but not running, and you can turn it off there (see [Automatic Cleanup](#automatic-cleanup)).
 
 ---
 
