@@ -226,6 +226,16 @@ File-only settings require restart. Admin-supported settings can be saved throug
   - This field can be changed in the admin frontend system settings. The settings API rejects out-of-range values; at startup, a missing, `0`, or out-of-range YAML value falls back to `7`.
   - After reducing the range, closed sessions outside the window are periodically pruned. Increasing the range later cannot recover deleted history. See [Server online history](/en_US/guide/servers.html#online-history).
 
+- ##### **`service_history_retention_days`**
+
+  - Type: `integer`; default: `0`.
+
+  - Days of SQLite service monitoring history kept by the daily automatic cleanup. `0` turns it off (the default); when on, the valid range is `7`–`3650` days.
+  - When on, the dashboard deletes service monitoring history older than this on a schedule (by default every day at 03:00; see the environment variable below), with the same rules as the manual cleanup on the Database tab; it does not compact the database. A saved setting is in effect at once, but nothing is deleted right away: deletion starts at the next scheduled run. See [Automatic Cleanup](/en_US/guide/settings.html#automatic-cleanup).
+  - This field can be changed in the **Automatic cleanup** card under **Settings → Database** in the admin frontend. The API rejects out-of-range values; at startup, an out-of-range YAML value is logged and treated as off, never moved to the nearest valid value and then used to delete.
+  - It does not apply with TSDB enabled; the history's retention is then set by `tsdb.retention_days`.
+  - The environment variable `NZ_SERVICE_HISTORY_CLEANUP_CRON` overrides when it runs, as a cron expression with a seconds field (default `0 0 3 * * *`) or a form such as `@every 1h`; an invalid expression is logged and the default time is used. The variable only changes the schedule and never turns the cleanup on.
+
 - ##### **`dns_servers`**
 
   - Type: `string`; default: `""`.

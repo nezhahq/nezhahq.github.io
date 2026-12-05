@@ -77,6 +77,16 @@ For `TCPing` and `ICMP-Ping` monitors, the Dashboard automatically generates net
 - If the same server participates in multiple monitors, you can select multiple monitors for comparison. When only one monitor is selected, the chart shows both latency and packet loss.
 - Network charts support peak clipping to reduce the impact of sudden spikes on chart readability. You can enable it by default in frontend custom code with `window.ForcePeakCutEnabled = true`.
 
+### Chart Granularity
+
+Without [TSDB](/en_US/guide/q15.html), service monitoring history is kept in SQLite, and the charts are aggregated into fixed-length time buckets in the database before they are returned, one point per bucket, with the same granularity as with TSDB: 30 seconds for the 1-day period, 30 minutes for 7 days and 2 hours for 30 days.
+
+- **Latency**: every bucket returns the average latency of the history records it holds, and a record is itself the average latency of the probes of one storage interval. A failed probe counts as 0 in that average, so on the 7-day and 30-day charts a short outage is diluted by the healthy records in the same bucket and shows as slightly lower latency instead of a spike down to zero. The 1-day chart buckets only 30 seconds, is finer grained and makes a short outage easier to spot, but records that fall into the same 30-second bucket are averaged as well. The user frontend estimates packet loss from the latency when the API does not return it, so that is smoothed the same way.
+- **Status**: every bucket is judged by the successful and failed probes its records hold: where they are counted, the bucket shows as down once the failures are at least as many as the successes; a bucket whose successes and failures are both 0 — records written by an earlier version, for instance — shows as up. Earlier versions judged single records and showed a record as down only when it held no successful probe at all, so the same data shows as down more readily after an upgrade. This status appears only in the response of the service history API; neither frontend shipped with the dashboard uses it, which custom themes relying on it should keep in mind.
+- **Availability**: from this version on, `TCPing` and `ICMP-Ping` history records the successful and failed probes of every check (earlier versions left both at 0 in SQLite mode). The availability of the service history API therefore changes from a constant 0% to the real figure, measured differently from the 30-day availability on the home page, which comes from the 15-minute summary records.
+
+An upgrade does not rewrite existing records: history written by earlier versions has no success or failure counts and shows as up under the status rule above.
+
 ---
 
 ## User Frontend Display

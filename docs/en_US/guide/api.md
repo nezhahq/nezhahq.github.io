@@ -231,7 +231,7 @@ Common REST route scope mapping:
 | `GET /api/v1/transfer`, `GET /api/v1/ws/transfer` | `nezha:transfer:read` |
 | `POST /api/v1/transfer/{id}/cancel`, `POST /api/v1/transfer/{id}/retry` | `nezha:transfer:write` |
 | `GET/POST/PATCH/DELETE` resource management APIs | The matching resource `read`, `write`, or `delete` scope |
-| `/api/v1/user`, `/api/v1/waf`, `/api/v1/online-user`, `PATCH /api/v1/setting`, `POST /api/v1/maintenance`, `GET /api/v1/database/usage`, `POST /api/v1/database/history-cleanup` | `nezha:admin:*` or `nezha:*`, and the calling user must be an administrator |
+| `/api/v1/user`, `/api/v1/waf`, `/api/v1/online-user`, `PATCH /api/v1/setting`, `POST /api/v1/maintenance`, `GET /api/v1/database/usage`, `POST /api/v1/database/history-cleanup`, `POST /api/v1/database/compact`, `PUT /api/v1/database/history-retention` | `nezha:admin:*` or `nezha:*`, and the calling user must be an administrator |
 
 Common scope sets:
 
@@ -568,7 +568,34 @@ Management APIs require login. JWT requests are authorized by user role and reso
 | File management | `/api/v1/file`, `/api/v1/ws/file/{id}` | Requires all of `nezha:server:read`, `nezha:server:write`, and `nezha:server:delete` |
 | WAF and online users | `/api/v1/waf`, `/api/v1/batch-delete/waf`, `/api/v1/online-user`, `/api/v1/online-user/batch-block` | `nezha:admin:*` |
 | System settings and maintenance | `PATCH /api/v1/setting`, `POST /api/v1/maintenance` | `nezha:admin:*` |
-| Database maintenance | `GET /api/v1/database/usage`, `POST /api/v1/database/history-cleanup` | `nezha:admin:*` |
+| Database maintenance | `GET /api/v1/database/usage`, `POST /api/v1/database/history-cleanup`, `POST /api/v1/database/compact`, `PUT /api/v1/database/history-retention` | `nezha:admin:*` |
+
+### Database Maintenance API
+
+`POST /api/v1/maintenance` does what the automatic maintenance does every Sunday at 04:00: it returns the free space of the SQLite database to the disk as needed and runs the TSDB maintenance (if enabled). It no longer always compacts the whole database: with little free space it does nothing; a database in incremental mode is reclaimed in small batches; a database not in incremental mode yet whose compaction is expected to take more than 3 seconds is skipped, which is only logged. See [Database settings](/en_US/guide/settings.html#periodic-maintenance-and-the-compaction-recommendation) for the rules. The path and response are unchanged; it returns an error while another database cleanup, compaction or restore is in progress.
+
+When `vacuum_recommended` in the response of `GET /api/v1/database/usage` is `true`, the maintenance skips the compaction and one compaction while restarting the dashboard is recommended. The field is omitted when it is `false`.
+
+`POST /api/v1/database/compact` compacts the database and deletes no records. `GET /api/v1/database/usage` returns `compact_available: true` when the dashboard has this API; earlier versions omit the field. Send `{"vacuum_mode": "online"}` (compact now; the dashboard does not answer meanwhile unless the database is in incremental mode) or `{"vacuum_mode": "restart"}` (the dashboard restarts and compacts before it serves; needs `restart_available` to be `true`). The returned job has `compact_only: true`; follow its progress and result in the `job` of `GET /api/v1/database/usage`:
+
+- Compacted: `state` is `"succeeded"`, `vacuum_skipped` is empty and `freed_size` is the bytes freed. Only then is the database turned to incremental mode.
+- Not enough free disk space: nothing is compacted and the database is unchanged. The job also ends with `state: "succeeded"`, but `vacuum_skipped` is `"insufficient_disk"`. Check `vacuum_skipped` before treating the job as a compaction; `state` alone does not tell.
+- Failed: `state` is `"failed"`, with the reason in `error`.
+- With `restart`, the job is `"restarting"` first; after the restart, `job` holds one of the results above.
+
+`GET /api/v1/database/usage` also returns the fields below. Clients should branch on them, not on messages:
+
+- `disk_free_known`: when `true`, `disk_free` is the measured free space and `0` means the disk is full. When `false`, free space is unknown.
+- `incremental_vacuum`: `true` when the database is in incremental mode, omitted otherwise. Then `"online"` in `POST /api/v1/database/history-cleanup` and `POST /api/v1/database/compact` returns the free space in place in small batches without locking the database. With `retention_days` in the query, `vacuum_required_size` and `online_vacuum_seconds` in `estimate` are `0`, `recommended_vacuum_mode` is `"online"` and `recommendation_reason` is `"incremental"`.
+- `vacuum_required_size` is the space needed by compacting now only. `"restart"` is always a full compaction and needs about `db_size + estimate.size_after` of free space; when the space is known to be short, `POST /api/v1/database/history-cleanup` with `"restart"` returns an error before deleting anything, and the dashboard does not restart.
+- `auto_retention_days`: the days kept by the automatic cleanup, `0` when it is off. Dashboards with the automatic cleanup always return it; earlier versions omit it.
+- `job`: the last cleanup or compaction started from the admin page (including the result of a compaction while restarting). `job.trigger` is `"manual"`; omitted when idle and by earlier versions, which means `"manual"`.
+- `auto_job`: the last (or running) daily automatic cleanup, with the same structure as `job` and `trigger` `"auto"`; `{"state": "idle", …}` until one ran since the dashboard started. The two are kept apart and never replace each other. Earlier versions omit it and report the automatic cleanup in `job` (with `job.trigger` `"auto"`).
+- `job.error` / `auto_job.error`: a failed job only names the failed step (and, for a cleanup, the rows already deleted), such as `deleted 12 rows, but VACUUM failed; see the dashboard log for details`; the error itself is only in the dashboard log.
+
+`PUT /api/v1/database/history-retention` sets the days kept by the [automatic cleanup](/en_US/guide/settings.html#automatic-cleanup), the [`service_history_retention_days`](/en_US/configuration/dashboard.html#service-history-retention-days) setting. Send `{"retention_days": N}`; `retention_days` is required: `0` turns it off, `7`–`3650` turns it on. An out-of-range value or a missing field returns an error. When service history is not stored in SQLite (such as with TSDB enabled), it can only be turned off: `0` is always saved, turning it on returns an error. On success it returns the saved `{"retention_days": N}`. The saved setting is in effect at once, but nothing is deleted right away: deletion starts at the next scheduled run (by default every day at 03:00), and a running automatic cleanup stops after the current batch when it is turned off or the days change.
+
+Only one cleanup (including the automatic cleanup), compaction, maintenance or restore runs at a time. Permissions for all of the APIs above: the calling user must be an administrator; when called with an API Token, the token also needs the `nezha:admin:*` (or `nezha:*`) scope.
 
 Before writing management automation scripts, test them in a staging environment to avoid bulk changes to servers, notifications, tasks, or user configuration.
 

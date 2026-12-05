@@ -231,7 +231,7 @@ REST 路由常见 scope 对照：
 | `GET /api/v1/transfer`、`GET /api/v1/ws/transfer` | `nezha:transfer:read` |
 | `POST /api/v1/transfer/{id}/cancel`、`POST /api/v1/transfer/{id}/retry` | `nezha:transfer:write` |
 | `GET/POST/PATCH/DELETE` 各资源管理接口 | 对应资源的 `read`、`write`、`delete` scope |
-| `/api/v1/user`、`/api/v1/waf`、`/api/v1/online-user`、`PATCH /api/v1/setting`、`POST /api/v1/maintenance`、`GET /api/v1/database/usage`、`POST /api/v1/database/history-cleanup` | `nezha:admin:*` 或 `nezha:*`，且调用用户必须是管理员 |
+| `/api/v1/user`、`/api/v1/waf`、`/api/v1/online-user`、`PATCH /api/v1/setting`、`POST /api/v1/maintenance`、`GET /api/v1/database/usage`、`POST /api/v1/database/history-cleanup`、`POST /api/v1/database/compact`、`PUT /api/v1/database/history-retention` | `nezha:admin:*` 或 `nezha:*`，且调用用户必须是管理员 |
 
 常见授权组合：
 
@@ -568,7 +568,34 @@ GET /api/v1/server/{id}/service
 | 文件管理 | `/api/v1/file`、`/api/v1/ws/file/{id}` | 同时需要 `nezha:server:read`、`nezha:server:write`、`nezha:server:delete` |
 | WAF 和在线用户 | `/api/v1/waf`、`/api/v1/batch-delete/waf`、`/api/v1/online-user`、`/api/v1/online-user/batch-block` | `nezha:admin:*` |
 | 系统设置和维护 | `PATCH /api/v1/setting`、`POST /api/v1/maintenance` | `nezha:admin:*` |
-| 数据库维护 | `GET /api/v1/database/usage`、`POST /api/v1/database/history-cleanup` | `nezha:admin:*` |
+| 数据库维护 | `GET /api/v1/database/usage`、`POST /api/v1/database/history-cleanup`、`POST /api/v1/database/compact`、`PUT /api/v1/database/history-retention` | `nezha:admin:*` |
+
+### 数据库维护接口
+
+`POST /api/v1/maintenance` 与每周日 04:00 的自动维护相同：按需把 SQLite 数据库空出的空间还给磁盘，并执行 TSDB 维护（如已启用）。它不再无条件压缩整个数据库：空出的空间不多时不做任何事；数据库是增量模式时分小批次回收；还不是增量模式、预计压缩超过 3 秒时跳过，只在日志中记录。规则详见[数据库设置](/guide/settings.html#定期维护与压缩建议)。接口路径和返回不变；另一项数据库清理、压缩或恢复正在进行时返回错误。
+
+`GET /api/v1/database/usage` 返回的 `vacuum_recommended` 为 `true` 时，表示维护会跳过压缩，建议“重启面板时压缩”一次；该字段为 `false` 时不返回。
+
+`POST /api/v1/database/compact` 只压缩数据库，不删除任何记录。`GET /api/v1/database/usage` 返回 `compact_available: true` 表示面板支持这个接口，较早的版本不返回该字段。请求体为 `{"vacuum_mode": "online"}`（现场压缩；数据库还不是增量模式时期间面板不响应）或 `{"vacuum_mode": "restart"}`（面板重启，并在开始服务前压缩，需要 `restart_available` 为 `true`）。返回的任务带有 `compact_only: true`，进度和结果通过 `GET /api/v1/database/usage` 的 `job` 查询：
+
+- 压缩成功：`state` 为 `"succeeded"`，`vacuum_skipped` 为空，`freed_size` 为释放的字节数。只有这时数据库才会转为增量模式。
+- 磁盘剩余空间不足：不执行压缩，数据库不变。任务同样以 `state: "succeeded"` 结束，但 `vacuum_skipped` 为 `"insufficient_disk"`。客户端要先检查 `vacuum_skipped`，不能只看 `state` 就当作已压缩。
+- 压缩失败：`state` 为 `"failed"`，原因在 `error` 中。
+- 选择 `restart` 时，任务先进入 `"restarting"`，面板重启后 `job` 为上面三种结果之一。
+
+`GET /api/v1/database/usage` 还返回以下字段，客户端按字段判断，不要按文案：
+
+- `disk_free_known`：为 `true` 时，`disk_free` 是测得的剩余空间，`0` 表示磁盘已满。为 `false` 时，剩余空间未知。
+- `incremental_vacuum`：数据库已是增量模式时为 `true`，否则不返回。此时 `POST /api/v1/database/history-cleanup` 和 `POST /api/v1/database/compact` 的 `"online"` 改为分小批次原地回收，不锁库；带 `retention_days` 查询时，估算 `estimate` 中的 `vacuum_required_size` 和 `online_vacuum_seconds` 为 `0`，`recommended_vacuum_mode` 为 `"online"`，`recommendation_reason` 为 `"incremental"`。
+- `vacuum_required_size` 只表示现场压缩所需的空间。`"restart"` 总是整库压缩，需要约 `db_size + estimate.size_after` 的剩余空间；`POST /api/v1/database/history-cleanup` 选择 `"restart"` 时，已知空间不足会在删除任何记录前返回错误，不删除记录也不重启。
+- `auto_retention_days`：自动清理的保留天数，`0` 表示关闭。支持自动清理的面板总会返回该字段，较早的版本不返回。
+- `job`：管理后台发起的最近一次清理或压缩（含重启时压缩的结果）。`job.trigger` 为 `"manual"`；空闲时或较早的版本不返回，按 `"manual"` 处理。
+- `auto_job`：最近一次（或正在进行的）每日自动清理，结构与 `job` 相同，`trigger` 为 `"auto"`；面板启动后还没执行过时为 `{"state": "idle", …}`。两者分开记录，互不覆盖。较早的版本不返回该字段，自动清理的结果写在 `job` 中（`job.trigger` 为 `"auto"`）。
+- `job.error` / `auto_job.error`：任务失败时只写失败的步骤（清理任务还写已删除的行数），例如 `deleted 12 rows, but VACUUM failed; see the dashboard log for details`；具体错误只写入面板日志。
+
+`PUT /api/v1/database/history-retention` 修改[自动清理](/guide/settings.html#自动清理)的保留天数，即配置项 [`service_history_retention_days`](/configuration/dashboard.html#service-history-retention-days)。请求体为 `{"retention_days": N}`，`retention_days` 必填：`0` 关闭，`7`–`3650` 开启；超出范围或缺少字段时返回错误。服务监控历史不在 SQLite 中（如已启用 TSDB）时只能关闭：`0` 始终可以保存，开启会返回错误。成功时返回保存后的 `{"retention_days": N}`。保存成功后新设置立即生效，但不会立即删除，删除从下一次计划执行（默认每天 03:00）开始；自动清理正在运行时，关闭或修改天数会使它在当前这一批删除完成后停止。
+
+与清理（含自动清理）、维护、恢复同一时间只能进行一项。以上接口的权限：调用用户必须是管理员；使用 API Token 调用时，Token 还需要 `nezha:admin:*`（或 `nezha:*`）作用域。
 
 直接写管理类自动化脚本前，建议先在测试环境验证，避免批量修改服务器、通知、任务或用户配置。
 
