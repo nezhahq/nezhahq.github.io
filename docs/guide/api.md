@@ -154,6 +154,8 @@ PAT 使用 `nezha:{resource}:{verb}` 命名权限范围。JWT 登录请求不走
 - `POST /api/v1/api-tokens`
 - `DELETE /api/v1/api-tokens/{id}`
 
+备份接口（`/api/v1/backup` 及其下的接口、`POST /api/v1/batch-delete/backup`）同样拒绝 PAT，即使 PAT 带有 `nezha:*` 或 `nezha:admin:*`，并且只允许管理员调用。
+
 ### 游客可访问接口
 
 部分只读接口支持游客访问，但会受到站点配置和服务器隐藏设置限制：
@@ -229,7 +231,7 @@ REST 路由常见 scope 对照：
 | `GET /api/v1/transfer`、`GET /api/v1/ws/transfer` | `nezha:transfer:read` |
 | `POST /api/v1/transfer/{id}/cancel`、`POST /api/v1/transfer/{id}/retry` | `nezha:transfer:write` |
 | `GET/POST/PATCH/DELETE` 各资源管理接口 | 对应资源的 `read`、`write`、`delete` scope |
-| `/api/v1/user`、`/api/v1/waf`、`/api/v1/online-user`、`PATCH /api/v1/setting`、`POST /api/v1/maintenance` | `nezha:admin:*` 或 `nezha:*`，且调用用户必须是管理员 |
+| `/api/v1/user`、`/api/v1/waf`、`/api/v1/online-user`、`PATCH /api/v1/setting`、`POST /api/v1/maintenance`、`GET /api/v1/database/usage`、`POST /api/v1/database/history-cleanup` | `nezha:admin:*` 或 `nezha:*`，且调用用户必须是管理员 |
 
 常见授权组合：
 
@@ -566,6 +568,7 @@ GET /api/v1/server/{id}/service
 | 文件管理 | `/api/v1/file`、`/api/v1/ws/file/{id}` | 同时需要 `nezha:server:read`、`nezha:server:write`、`nezha:server:delete` |
 | WAF 和在线用户 | `/api/v1/waf`、`/api/v1/batch-delete/waf`、`/api/v1/online-user`、`/api/v1/online-user/batch-block` | `nezha:admin:*` |
 | 系统设置和维护 | `PATCH /api/v1/setting`、`POST /api/v1/maintenance` | `nezha:admin:*` |
+| 数据库维护 | `GET /api/v1/database/usage`、`POST /api/v1/database/history-cleanup` | `nezha:admin:*` |
 
 直接写管理类自动化脚本前，建议先在测试环境验证，避免批量修改服务器、通知、任务或用户配置。
 

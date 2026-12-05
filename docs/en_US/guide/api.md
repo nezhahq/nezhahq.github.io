@@ -154,6 +154,8 @@ The following APIs are personal-account self-management flows. They explicitly r
 - `POST /api/v1/api-tokens`
 - `DELETE /api/v1/api-tokens/{id}`
 
+The backup APIs (`/api/v1/backup` and the APIs under it, `POST /api/v1/batch-delete/backup`) likewise reject PATs, even with `nezha:*` or `nezha:admin:*`, and only administrators can call them.
+
 ### Guest-Accessible APIs
 
 Some read-only APIs support guest access, but they are limited by site configuration and server hidden settings:
@@ -229,7 +231,7 @@ Common REST route scope mapping:
 | `GET /api/v1/transfer`, `GET /api/v1/ws/transfer` | `nezha:transfer:read` |
 | `POST /api/v1/transfer/{id}/cancel`, `POST /api/v1/transfer/{id}/retry` | `nezha:transfer:write` |
 | `GET/POST/PATCH/DELETE` resource management APIs | The matching resource `read`, `write`, or `delete` scope |
-| `/api/v1/user`, `/api/v1/waf`, `/api/v1/online-user`, `PATCH /api/v1/setting`, `POST /api/v1/maintenance` | `nezha:admin:*` or `nezha:*`, and the calling user must be an administrator |
+| `/api/v1/user`, `/api/v1/waf`, `/api/v1/online-user`, `PATCH /api/v1/setting`, `POST /api/v1/maintenance`, `GET /api/v1/database/usage`, `POST /api/v1/database/history-cleanup` | `nezha:admin:*` or `nezha:*`, and the calling user must be an administrator |
 
 Common scope sets:
 
@@ -566,6 +568,7 @@ Management APIs require login. JWT requests are authorized by user role and reso
 | File management | `/api/v1/file`, `/api/v1/ws/file/{id}` | Requires all of `nezha:server:read`, `nezha:server:write`, and `nezha:server:delete` |
 | WAF and online users | `/api/v1/waf`, `/api/v1/batch-delete/waf`, `/api/v1/online-user`, `/api/v1/online-user/batch-block` | `nezha:admin:*` |
 | System settings and maintenance | `PATCH /api/v1/setting`, `POST /api/v1/maintenance` | `nezha:admin:*` |
+| Database maintenance | `GET /api/v1/database/usage`, `POST /api/v1/database/history-cleanup` | `nezha:admin:*` |
 
 Before writing management automation scripts, test them in a staging environment to avoid bulk changes to servers, notifications, tasks, or user configuration.
 
