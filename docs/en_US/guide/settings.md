@@ -192,7 +192,7 @@ Deleting records alone does not shrink the database file: the space is returned 
 
 The page estimates how long a compaction takes (from the data left after the cleanup, about 15 seconds per GiB) and recommends a mode: compact now when it is expected to take no more than 3 seconds, otherwise compact while restarting; when the dashboard cannot restart itself, compact now at a quiet time or do not compact. The recommended mode is selected by default.
 
-A compaction needs temporary disk space: SQLite first writes the compacted database to its temporary directory, then copies it back while keeping the overwritten content in a rollback journal next to the database. The page shows the space needed, about the current database size plus the size after compaction. The page checks ahead with the free disk space it shows: when it is less than the space needed, only deleting records is allowed; when it is shown as unknown (which includes a full disk with 0 free), the page does not restrict the choice. The dashboard checks again when the cleanup runs: when the space is short (including a full disk), it skips the compaction and says so in the result; when the free space cannot be determined, this check is not made.
+A compaction needs temporary disk space: SQLite first writes the compacted database to its temporary directory, then copies it back while keeping the overwritten content in a rollback journal next to the database. The page shows the space needed, about the current database size plus the size after compaction. The page checks ahead with the free disk space it shows: when it is less than the space needed (including a full disk), only deleting records is allowed; when the dashboard cannot read the free space and shows it as unknown, the page does not restrict the choice. The dashboard checks again when the cleanup runs: when the space is short, it skips the compaction and says so in the result; when the free space cannot be determined, this check is not made.
 
 If a compaction while restarting fails, or the dashboard stops during it, the dashboard still starts normally, does not try that compaction again, and shows the reason in the result. The deleted records are not affected.
 
@@ -205,6 +205,8 @@ Deleted history cannot be recovered. If you may need it later, take a backup in 
 ![Second confirmation](/images/database/3_en_US.png)
 
 Only one database cleanup, compaction, restore or scheduled maintenance (the database maintenance the dashboard runs every Sunday at 4:00, and the maintenance started from the settings) runs at a time: starting another meanwhile is refused with "another database cleanup or maintenance is in progress", and a scheduled maintenance that would overlap is skipped that time and logged.
+
+Both the scheduled and the manual maintenance compact the database online: like the online compaction above, this locks the database and needs the same temporary disk space, and it is skipped and logged when the free space is short. The Sunday 4:00 maintenance runs unattended, so it also skips a compaction expected to take more than 3 seconds (a database larger than about 200 MiB) and logs why; for such a database, choose compacting while restarting when cleaning up on this page, or start the maintenance by hand at a quiet time.
 
 ### With TSDB Enabled
 
