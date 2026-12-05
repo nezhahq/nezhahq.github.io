@@ -194,7 +194,7 @@ The page estimates how long a compaction takes (from the data left after the cle
 
 A full compaction needs temporary disk space: SQLite first writes the compacted database to its temporary directory, then copies it back while keeping the overwritten content in a rollback journal next to the database. It needs about the current database size plus the size after compaction, and the page shows that amount. Compacting while restarting is always a full compaction and needs this space even in incremental mode; compacting now in incremental mode does not.
 
-The space is checked twice. The page checks ahead with the free disk space it shows: when it is less than the space needed, the page disables the modes that need this space and shows the space needed and the space free; when the free space is shown as unknown (which includes a full disk with 0 free), the page does not restrict the choice. The dashboard checks again when the cleanup runs, and a full disk counts as short: with compaction while restarting, it checks the space before deleting anything and refuses the cleanup when it is short, so nothing is deleted and the dashboard does not restart; if the space turns out short only when a full compaction now runs, it skips the compaction and says so in the result. When the free space cannot be determined, the dashboard does not check it.
+The space is checked twice. The page checks ahead with the free disk space it shows: when it is less than the space needed (including a full disk), the page disables the modes that need this space and shows the space needed and the space free; when the free space is shown as unknown, the page does not restrict the choice. The dashboard checks again when the cleanup runs, and a full disk counts as short: with compaction while restarting, it checks the space before deleting anything and refuses the cleanup when it is short, so nothing is deleted and the dashboard does not restart; if the space turns out short only when a full compaction now runs, it skips the compaction and says so in the result. When the free space cannot be determined, the dashboard does not check it.
 
 If a compaction while restarting fails, or the dashboard stops during it, the dashboard still starts normally, does not try that compaction again, and shows the reason in the result. The deleted records are not affected.
 
@@ -204,7 +204,7 @@ The dashboard maintains the database every Sunday at 04:00; calling [`POST /api/
 
 - **Little free space** (under 10% of the database and under 64 MiB): nothing is done; new data reuses that space.
 - **The database is in incremental mode**: the free space is returned to the disk in many small batches. Each batch holds the database only briefly, so the admin panel and agent reports are hardly affected.
-- **The database is not in incremental mode yet**: when the compaction is expected to take no more than 3 seconds, the database is compacted and turned to incremental mode at the same time. When it would take longer, it is skipped and only logged, so the database is not locked for long.
+- **The database is not in incremental mode yet**: when the compaction is expected to take no more than 3 seconds, the database is compacted and turned to incremental mode at the same time. When it would take longer, it is skipped and only logged, so the database is not locked for long. A full compaction is also skipped and logged when disk space is insufficient.
 
 A new installation creates its database in incremental mode. A database from an older version turns to incremental mode at its first compaction (while restarting or now), after which the periodic maintenance never needs to compact the whole database again.
 
@@ -213,7 +213,7 @@ When the database is large, has much free space and is not in incremental mode y
 - When the notice has a **Compact database** button, click it and choose how to compact in the confirmation: **Compact while restarting the dashboard** (selected by default when the dashboard can restart itself) or **Compact now** (the only choice when it cannot; do it at a quiet time, the dashboard does not respond while compacting). This compacts the database file only and deletes no records.
 - On an older dashboard that cannot compact alone, the notice has no such button, and the only way is a cleanup below with a compaction. The cleanup deletes the records older than the chosen retention and, whatever the retention, the history of deleted services (see [What Is Deleted](#what-is-deleted)).
 
-After a successful compaction the database is in incremental mode and the notice goes away. When there is not enough free disk space, the compaction is skipped and the database is unchanged; the page says "The compaction was skipped: not enough disk space" and the notice stays. Free up space and compact again.
+After a successful compaction the database is in incremental mode and the notice goes away. Before submission, the page disables modes with known insufficient disk space and shows the required and available space. It also disables the “Compact database” button if no mode is available. The page still allows submission when free space is unknown. The dashboard checks again after it receives the request. If it finds insufficient space at that point, it skips the full compaction and leaves the database unchanged. The page then says “The compaction was skipped: not enough disk space.” Free up space and try again.
 
 ::: tip Change from earlier versions
 Earlier versions compacted the whole database at every weekly maintenance and every `POST /api/v1/maintenance`. On a large database the admin panel stalled or asked to sign in again meanwhile, and agent reports were lost. The maintenance now works as described above: a large database is no longer compacted by it until it is in incremental mode.
@@ -244,8 +244,6 @@ Deleted history cannot be recovered. If you may need it later, take a backup in 
 ![Second confirmation](/images/database/3_en_US.png)
 
 Only one database cleanup (including the automatic cleanup), compaction, restore or scheduled maintenance (the database maintenance the dashboard runs every Sunday at 4:00, and the maintenance started from the settings) runs at a time: starting another meanwhile is refused with "another database cleanup or maintenance is in progress", and a scheduled maintenance or automatic cleanup that would overlap is skipped that time and logged.
-
-Both the scheduled and the manual maintenance compact the database online: like the online compaction above, this locks the database and needs the same temporary disk space, and it is skipped and logged when the free space is short. The Sunday 4:00 maintenance runs unattended, so it also skips a compaction expected to take more than 3 seconds (a database larger than about 200 MiB) and logs why; for such a database, choose compacting while restarting when cleaning up on this page, or start the maintenance by hand at a quiet time.
 
 ### With TSDB Enabled
 

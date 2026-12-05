@@ -585,6 +585,7 @@ When `vacuum_recommended` in the response of `GET /api/v1/database/usage` is `tr
 
 `GET /api/v1/database/usage` also returns the fields below. Clients should branch on them, not on messages:
 
+- `disk_free_known`: when `true`, `disk_free` is the measured free space and `0` means the disk is full. When `false`, free space is unknown.
 - `incremental_vacuum`: `true` when the database is in incremental mode, omitted otherwise. Then `"online"` in `POST /api/v1/database/history-cleanup` and `POST /api/v1/database/compact` returns the free space in place in small batches without locking the database. With `retention_days` in the query, `vacuum_required_size` and `online_vacuum_seconds` in `estimate` are `0`, `recommended_vacuum_mode` is `"online"` and `recommendation_reason` is `"incremental"`.
 - `vacuum_required_size` is the space needed by compacting now only. `"restart"` is always a full compaction and needs about `db_size + estimate.size_after` of free space; when the space is known to be short, `POST /api/v1/database/history-cleanup` with `"restart"` returns an error before deleting anything, and the dashboard does not restart.
 - `auto_retention_days`: the days kept by the automatic cleanup, `0` when it is off. Dashboards with the automatic cleanup always return it; earlier versions omit it.

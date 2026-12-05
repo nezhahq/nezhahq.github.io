@@ -585,6 +585,7 @@ GET /api/v1/server/{id}/service
 
 `GET /api/v1/database/usage` 还返回以下字段，客户端按字段判断，不要按文案：
 
+- `disk_free_known`：为 `true` 时，`disk_free` 是测得的剩余空间，`0` 表示磁盘已满。为 `false` 时，剩余空间未知。
 - `incremental_vacuum`：数据库已是增量模式时为 `true`，否则不返回。此时 `POST /api/v1/database/history-cleanup` 和 `POST /api/v1/database/compact` 的 `"online"` 改为分小批次原地回收，不锁库；带 `retention_days` 查询时，估算 `estimate` 中的 `vacuum_required_size` 和 `online_vacuum_seconds` 为 `0`，`recommended_vacuum_mode` 为 `"online"`，`recommendation_reason` 为 `"incremental"`。
 - `vacuum_required_size` 只表示现场压缩所需的空间。`"restart"` 总是整库压缩，需要约 `db_size + estimate.size_after` 的剩余空间；`POST /api/v1/database/history-cleanup` 选择 `"restart"` 时，已知空间不足会在删除任何记录前返回错误，不删除记录也不重启。
 - `auto_retention_days`：自动清理的保留天数，`0` 表示关闭。支持自动清理的面板总会返回该字段，较早的版本不返回。
