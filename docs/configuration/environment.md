@@ -30,6 +30,8 @@ Dashboard 读取前缀为 `NZ_` 的变量，去前缀后转换为小写，**下�
 | `tsdb.data_path` | `NZ_TSDB_DATAPATH` |
 | `tsdb.retention_days` | `NZ_TSDB_RETENTIONDAYS` |
 | `memory.go_mem_limit_mb` | `NZ_MEMORY_GOMEMLIMITMB` |
+| `agent_task_queue.probe_capacity` | `NZ_AGENTTASKQUEUE_PROBECAPACITY` |
+| `agent_task_queue.command_capacity` | `NZ_AGENTTASKQUEUE_COMMANDCAPACITY` |
 
 例如 `NZ_LISTEN_PORT` 会被拆为 `listen.port`，不是 `listen_port`；`NZ_TSDB_DATA_PATH` 也不是 `tsdb.data_path` 的正确环境变量名。复杂列表、OAuth2 映射等优先使用 YAML，不要猜测环境变量格式。
 

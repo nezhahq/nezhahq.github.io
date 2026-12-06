@@ -229,3 +229,17 @@ Dashboard limits active IOStreams so that terminal sessions, file transfers, or 
 - `too many concurrent streams for this server`: one target server already occupies 40 streams in total. This count includes terminal, file manager, NAT, and MCP file transfers.
 
 Close unused terminals, file-manager windows, NAT connections, or file transfers and retry. If the count appears incorrect, first confirm that the clients have actually disconnected, then inspect Dashboard logs for connections that have not ended.
+
+---
+
+## Dashboard log: `agent task queue full` {#agent-task-queue-full}
+
+For every connected Agent the Dashboard keeps one bounded queue of service monitor probes and one of scheduled task commands waiting to be sent. When more tasks are due at the same moment than a queue holds, the extra tasks are dropped (those probes produce no data point in that round) and the log shows a line like:
+
+```text
+NEZHA>> agent task queue full: server=12 queue=probe depth=256/256, dropped 55 task(s) in the last 1s. Monitoring probes that fire at the same moment exceed the per-agent queue; raise agent_task_queue.probe_capacity in config.yaml (or NZ_AGENTTASKQUEUE_PROBECAPACITY) and restart the dashboard.
+```
+
+- `server` is the server ID, `queue` is the queue (`probe` for service monitors, `command` for scheduled tasks), `depth` is the current depth/capacity, and `dropped` is the number of tasks dropped in that period. For each server and queue, the first drops are logged about 1 second later in one line (a whole wave together), then at most one line per minute; an Agent that reconnects stays in the same window.
+- A single occurrence can be ignored. If it appears in every monitoring interval, raise the matching capacity under [`agent_task_queue`](/en_US/configuration/dashboard.html#agent-task-queue) as the log suggests (within the allowed range, otherwise the Dashboard refuses to start) and restart the Dashboard. Size it to the number of service monitors (or scheduled tasks) that are due at the same moment and cover the same server.
+- A line starting with `agent task delivery to server=... timed out` means the Dashboard could not send tasks within 1 second, usually because the Dashboard host is overloaded or that Agent connection is stalling. A larger queue does not help; check the Dashboard host load and that Agent's network.

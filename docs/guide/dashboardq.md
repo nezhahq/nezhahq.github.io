@@ -231,3 +231,17 @@ Dashboard 会限制活跃 IOStream 数量，避免大量终端、文件传输或
 - `too many concurrent streams for this server`：同一目标服务器已占用 40 条流；此统计包括在线终端、文件管理、内网穿透和 MCP 文件传输。
 
 关闭已经不用的终端、文件管理窗口、穿透连接或文件传输后再重试。若数量看起来不符，请先确认相关客户端确实已断开，再检查 Dashboard 日志定位未结束的连接。
+
+---
+
+## 面板日志：`agent task queue full` {#agent-task-queue-full}
+
+Dashboard 给每个在线 Agent 的服务监控探测和计划任务命令各保留一个有界的待发队列。同一时刻到期的任务超过队列容量时，多出的任务会被丢弃（对应的探测这一轮没有数据），日志类似：
+
+```text
+NEZHA>> agent task queue full: server=12 queue=probe depth=256/256, dropped 55 task(s) in the last 1s. Monitoring probes that fire at the same moment exceed the per-agent queue; raise agent_task_queue.probe_capacity in config.yaml (or NZ_AGENTTASKQUEUE_PROBECAPACITY) and restart the dashboard.
+```
+
+- `server` 是服务器 ID，`queue` 是队列（`probe` 为服务监控，`command` 为计划任务），`depth` 是当前深度/容量，`dropped` 是这段时间内丢弃的任务数。同一服务器同一队列首次丢弃后约 1 秒记一条（同一波的丢弃合在一起），之后每分钟最多一条，Agent 重连后仍按同一时间窗口计算。
+- 偶尔出现一次可以忽略。如果每个监控周期都出现，按日志提示调大 [`agent_task_queue`](/configuration/dashboard.html#agent-task-queue) 中对应的容量（不超过允许范围，否则 Dashboard 会拒绝启动），然后重启 Dashboard。参考值是同一时刻到期、覆盖同一台服务器的服务监控（或计划任务）数量。
+- 日志若是 `agent task delivery to server=... timed out`，说明 Dashboard 在 1 秒内没能把任务发出去，通常是 Dashboard 主机负载过高或该 Agent 连接卡住，调大队列容量没有帮助；请检查 Dashboard 主机负载和该 Agent 的网络。
