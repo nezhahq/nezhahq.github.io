@@ -56,7 +56,7 @@ Agent 二进制文件仓库地址为：<https://github.com/nezhahq/agent/release
    - 登录群晖的管理界面，或通过 SSH 使用管理员账户登录设备。
 
 2. **安装必要的依赖**  
-   确定群晖设备已安装 `wget`、`unzip` 或 `curl`
+   使用 `wget` 或 `curl` 下载，并使用 `unzip` 或 `7z` 解压。
 
 :::tip
 
@@ -68,6 +68,8 @@ Agent 二进制文件仓库地址为：<https://github.com/nezhahq/agent/release
 
 #### 2. 下载 Nezha Agent
 
+以下以 `/volume1` 为例，请根据实际数据卷调整所有路径。不要依赖可能由 Entware 管理的 `/opt` 链接。
+
 1. **确定群晖的 CPU 架构**  
    使用以下命令获取设备的架构信息：
 
@@ -78,7 +80,8 @@ Agent 二进制文件仓库地址为：<https://github.com/nezhahq/agent/release
    常见架构对应关系：
 
    - `x86_64` 对应 `amd64`
-   - `armv7l` 或 `aarch64` 对应 `arm`
+   - `armv7l` 对应 `arm`
+   - `aarch64` 对应 `arm64`
 
 2. **下载适配的 Nezha Agent 二进制文件**  
    根据设备架构选择正确的下载链接。例如，对于 `amd64` 架构：
@@ -88,16 +91,19 @@ Agent 二进制文件仓库地址为：<https://github.com/nezhahq/agent/release
    ```
 
 3. **解压文件**  
-   将下载的压缩包解压到指定目录，例如 `/opt/nezha`：
+   将下载的压缩包解压到指定目录，例如 `/volume1/@nezha-agent`：
 
    ```bash
-   mkdir -p /opt/nezha
-   unzip nezha-agent.zip -d /opt/nezha
+   sudo mkdir -p /volume1/@nezha-agent
+   sudo chmod 700 /volume1/@nezha-agent
+   sudo unzip nezha-agent.zip -d /volume1/@nezha-agent
+   # Alternative if unzip is unavailable:
+   # sudo 7z x nezha-agent.zip -o/volume1/@nezha-agent
    ```
 
 4. **赋予运行权限**
    ```bash
-   chmod +x /opt/nezha/nezha-agent
+   sudo chmod 700 /volume1/@nezha-agent/nezha-agent
    ```
 
 ---
@@ -105,7 +111,7 @@ Agent 二进制文件仓库地址为：<https://github.com/nezhahq/agent/release
 #### 3. 创建配置文件
 
 1. **创建并编辑配置文件**  
-   在 `/opt/nezha` 目录下创建 `config.yml` 文件，并添加以下内容：
+   在 `/volume1/@nezha-agent` 目录下创建 `config.yml` 文件，并添加以下内容：
    ```yaml
    client_secret: your_agent_secret
    debug: false
@@ -135,7 +141,8 @@ Agent 二进制文件仓库地址为：<https://github.com/nezhahq/agent/release
        ```bash
        uuidgen
        ```
-   - **保存文件**：将文件保存至 `/opt/nezha/config.yml`。
+   - 恢复或迁移已有节点时，保留原 UUID 和连接配置，避免创建重复节点。
+   - **保存文件**：将文件保存至 `/volume1/@nezha-agent/config.yml`。
 
 ---
 
@@ -153,13 +160,15 @@ Agent 二进制文件仓库地址为：<https://github.com/nezhahq/agent/release
    ```ini
    [Unit]
    Description=Nezha Agent
-   After=network.target
+   After=network-online.target
+   Wants=network-online.target
+   RequiresMountsFor=/volume1/@nezha-agent
 
    [Service]
    Type=simple
    User=root
    Group=root
-   ExecStart=/opt/nezha/nezha-agent -c /opt/nezha/config.yml
+   ExecStart=/volume1/@nezha-agent/nezha-agent -c /volume1/@nezha-agent/config.yml
    Restart=always
    RestartSec=5
 
@@ -201,6 +210,18 @@ Agent 二进制文件仓库地址为：<https://github.com/nezhahq/agent/release
 
 1. 登录 Dashboard，检查是否有新设备上线。
 2. 如果服务运行正常且日志中无报错，则安装完成。
+
+
+#### 7. DSM 更新后的恢复
+
+将服务文件备份到数据卷，并限制配置文件权限：
+
+```bash
+sudo chmod 600 /volume1/@nezha-agent/config.yml
+sudo cp /etc/systemd/system/nezha-agent.service /volume1/@nezha-agent/nezha-agent.service
+```
+
+DSM 更新后若服务文件丢失，可从备份恢复，再执行 `sudo systemctl daemon-reload` 和 `sudo systemctl enable --now nezha-agent`。更新后检查服务及 Dashboard；数据卷持久化不保证系统服务定义在所有 DSM 更新中保留。
 
 </details>
 

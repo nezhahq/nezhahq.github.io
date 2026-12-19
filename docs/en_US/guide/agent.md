@@ -56,7 +56,7 @@ Since Synology NAS devices are based on specific versions of Linux, their shell 
    - Log in to the Synology management interface or SSH into the device using an administrator account.
 
 2. **Install Necessary Dependencies**  
-   Ensure that your Synology device has `wget`, `unzip`, or `curl` installed.
+   Use `wget` or `curl` to download, and `unzip` or `7z` to extract.
 
 ::: tip  
 Alternatively, you can download and extract the Nezha Agent binaries in advance and manually upload them via Synology's DSM File Station, bypassing the need to install dependencies.
@@ -65,6 +65,8 @@ Alternatively, you can download and extract the Nezha Agent binaries in advance 
 ---
 
 #### 2. Download the Nezha Agent
+
+The examples use `/volume1`. Adjust all paths to your actual data volume. Avoid relying on the `/opt` link, which may be managed by Entware.
 
 1. **Determine the Synology CPU Architecture**  
    Use the following command to identify your device's architecture:
@@ -76,7 +78,8 @@ Alternatively, you can download and extract the Nezha Agent binaries in advance 
    Common architecture mappings:
 
    - `x86_64` corresponds to `amd64`
-   - `armv7l` or `aarch64` corresponds to `arm`
+   - `armv7l` corresponds to `arm`
+   - `aarch64` corresponds to `arm64`
 
 2. **Download the Appropriate Nezha Agent Binary**  
    Select the correct download link based on your device's architecture. For example, for `amd64`:
@@ -86,16 +89,19 @@ Alternatively, you can download and extract the Nezha Agent binaries in advance 
    ```
 
 3. **Extract the Files**  
-   Extract the downloaded archive to a specified directory, such as `/opt/nezha`:
+   Extract the downloaded archive to a specified directory, such as `/volume1/@nezha-agent`:
 
    ```bash
-   mkdir -p /opt/nezha
-   unzip nezha-agent.zip -d /opt/nezha
+   sudo mkdir -p /volume1/@nezha-agent
+   sudo chmod 700 /volume1/@nezha-agent
+   sudo unzip nezha-agent.zip -d /volume1/@nezha-agent
+   # Alternative if unzip is unavailable:
+   # sudo 7z x nezha-agent.zip -o/volume1/@nezha-agent
    ```
 
 4. **Grant Execute Permissions**
    ```bash
-   chmod +x /opt/nezha/nezha-agent
+   sudo chmod 700 /volume1/@nezha-agent/nezha-agent
    ```
 
 ---
@@ -103,7 +109,7 @@ Alternatively, you can download and extract the Nezha Agent binaries in advance 
 #### 3. Create the Configuration File
 
 1. **Create and Edit the Configuration File**  
-   In the `/opt/nezha` directory, create a `config.yml` file with the following content:
+   In the `/volume1/@nezha-agent` directory, create a `config.yml` file with the following content:
    ```yaml
    client_secret: your_agent_secret
    debug: false
@@ -133,7 +139,8 @@ Alternatively, you can download and extract the Nezha Agent binaries in advance 
        ```bash
        uuidgen
        ```
-   - **Save the File**: Save the file to `/opt/nezha/config.yml`.
+   - When restoring or migrating an existing node, preserve its original UUID and connection configuration to avoid duplicate nodes.
+   - **Save the File**: Save the file to `/volume1/@nezha-agent/config.yml`.
 
 ---
 
@@ -151,13 +158,15 @@ Alternatively, you can download and extract the Nezha Agent binaries in advance 
    ```ini
    [Unit]
    Description=Nezha Agent
-   After=network.target
+   After=network-online.target
+   Wants=network-online.target
+   RequiresMountsFor=/volume1/@nezha-agent
 
    [Service]
    Type=simple
    User=root
    Group=root
-   ExecStart=/opt/nezha/nezha-agent -c /opt/nezha/config.yml
+   ExecStart=/volume1/@nezha-agent/nezha-agent -c /volume1/@nezha-agent/config.yml
    Restart=always
    RestartSec=5
 
@@ -199,6 +208,18 @@ Alternatively, you can download and extract the Nezha Agent binaries in advance 
 
 1. Log in to the Dashboard and check if a new device has come online.
 2. Ensure the Agent is running smoothly without any error logs.
+
+
+#### 7. Recovery after DSM updates
+
+Back up the service definition on the data volume and restrict configuration permissions:
+
+```bash
+sudo chmod 600 /volume1/@nezha-agent/config.yml
+sudo cp /etc/systemd/system/nezha-agent.service /volume1/@nezha-agent/nezha-agent.service
+```
+
+If a DSM update removes the service definition, restore it from the backup, then run `sudo systemctl daemon-reload` and `sudo systemctl enable --now nezha-agent`. Verify the service and Dashboard after updates; persistent data storage does not guarantee that system service definitions survive every DSM update.
 
 </details>
 
